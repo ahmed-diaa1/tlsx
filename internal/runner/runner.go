@@ -510,6 +510,10 @@ func (r *Runner) resolveFQDN(target string) ([]string, error) {
 
 // processInputItem processes a single input item
 func (r *Runner) processInputItem(input string, inputs chan taskInput) {
+	input = strings.TrimSpace(input)
+	if input == "" {
+		return
+	}
 	// AS Input
 	if asn.IsASN(input) {
 		r.processInputASN(input, inputs)
@@ -526,6 +530,10 @@ func (r *Runner) processInputItem(input string, inputs chan taskInput) {
 	}
 	// Normal input
 	host, customPort := r.getHostPortFromInput(input)
+	if host == "" {
+		gologger.Warning().Msgf("Skipping %q: no host to scan", input)
+		return
+	}
 	if customPort == "" {
 		for _, port := range r.options.Ports {
 			r.processInputItemWithSni(taskInput{host: host, port: port}, inputs)
@@ -550,6 +558,7 @@ func (r *Runner) processInputItemWithSni(task taskInput, inputs chan taskInput) 
 // If no ports are found, port field is left blank and user specified ports
 // are used.
 func (r *Runner) getHostPortFromInput(input string) (string, string) {
+	input = strings.TrimSpace(input)
 	host := input
 
 	if strings.Contains(input, "://") {
@@ -558,6 +567,9 @@ func (r *Runner) getHostPortFromInput(input string) (string, string) {
 		} else {
 			host = parsed.Host
 		}
+	} else if i := strings.IndexAny(host, "/?#"); i >= 0 {
+		// a bare host with a path, query or fragment: example.com/login
+		host = host[:i]
 	}
 	if strings.Contains(host, ":") {
 		if host, port, err := net.SplitHostPort(host); err == nil {
