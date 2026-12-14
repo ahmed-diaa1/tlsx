@@ -220,6 +220,20 @@ func (c *Client) ConnectWithOptions(hostname, ip, port string, options clients.C
 	return response, nil
 }
 
+// cipherEnumSettings returns the timeout and concurrency to use for cipher
+// enumeration, defaulting them without touching the shared Options.
+func cipherEnumSettings(options *clients.Options) (int, int) {
+	timeout := options.Timeout
+	if timeout <= 0 {
+		timeout = 5
+	}
+	concurrency := options.CipherConcurrency
+	if concurrency <= 0 {
+		concurrency = 1
+	}
+	return timeout, concurrency
+}
+
 func (c *Client) EnumerateCiphers(hostname, ip, port string, options clients.ConnectOptions) ([]string, error) {
 	// filter ciphers based on given seclevel
 	toEnumerate := clients.GetCiphersWithLevel(AllCiphersNames, options.CipherLevel...)
@@ -248,15 +262,13 @@ func (c *Client) EnumerateCiphers(hostname, ip, port string, options clients.Con
 		return enumeratedCiphers, nil
 	}
 
-	// Internal validation to prevent deadlocks if options are not clamped elsewhere.
-	if c.options.Timeout <= 0 {
-		c.options.Timeout = 5
-	}
-	if c.options.CipherConcurrency <= 0 {
-		c.options.CipherConcurrency = 1
-	}
+	// Internal validation to prevent deadlocks if options are not clamped
+	// elsewhere. These are read into locals: Options belongs to the client and
+	// is shared by every scan worker, so writing the defaults back raced with
+	// them and changed the settings for the rest of the run.
+	timeout, concurrency := cipherEnumSettings(c.options)
 
-	threads := c.options.CipherConcurrency
+	threads := concurrency
 	if len(toEnumerate) < threads {
 		threads = len(toEnumerate)
 	}
@@ -284,7 +296,7 @@ func (c *Client) EnumerateCiphers(hostname, ip, port string, options clients.Con
 		ciphersCh = make(chan string)
 	)
 	enumerate := func(v string) {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(c.options.Timeout)*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeout)*time.Second)
 		defer cancel()
 
 		baseConn, err := pool.Acquire(ctx)
