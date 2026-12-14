@@ -4,6 +4,18 @@
 </h1>
 
 
+**This is a fork of [projectdiscovery/tlsx](https://github.com/projectdiscovery/tlsx).** The tool is ProjectDiscovery's work; the three fixes below are the only difference from upstream v1.5.3.
+
+## What this fork changes
+
+**A bare host with a path is scanned, not dropped.** `tlsx -u example.com/login` printed nothing: only inputs that already carried a scheme had their path stripped, so the whole string went to the dialer as a hostname. The path, query and fragment are now removed from a bare host too, and inputs are trimmed, which the `-u` flag previously skipped.
+
+**Inputs with no host are skipped out loud.** Something like `http://` used to be queued with an empty host and fail later with a dial error that did not name the input. It is now skipped with a warning that says which input was skipped.
+
+**The shared Options are no longer written during a scan.** `GetConn` and `EnumerateCiphers` both wrote their defaults back onto `clients.Options`, which every scan worker shares. That is a data race, and the write outlives the call, so one worker's default silently became the setting for the rest of the run. Both now compute their defaults into locals.
+
+Each fix has tests: input parsing, the connection timeout staying out of the shared struct, and the cipher-enumeration defaults. `go test -race ./pkg/tlsx/clients/` passes.
+
 <p align="center">
 <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/license-MIT-_red.svg"></a>
 <a href="https://goreportcard.com/badge/github.com/projectdiscovery/tlsx"><img src="https://goreportcard.com/badge/github.com/projectdiscovery/tlsx"></a>
